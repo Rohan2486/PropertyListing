@@ -1,0 +1,53 @@
+# ╔══════════════════════════════════════════════════════╗
+# ║       EUREKA SERVER CONFIGURATION                    ║
+# ╠══════════════════════════════════════════════════════╣
+# ║  Service discovery and registration server           ║
+# ║  All microservices register with this server        ║
+# ╚══════════════════════════════════════════════════════╝
+
+server:
+  port: 8761
+
+spring:
+  application:
+    name: eureka-server
+
+  cloud:
+    config:
+      enabled: false
+
+# ─── EUREKA SERVER CONFIGURATION ────────────────────────
+eureka:
+  server:
+    # ─── ENABLE/DISABLE SELF-REGISTRATION ─────────────
+    # Eureka server doesn't register itself
+    enable-self-preservation: true
+
+    # ─── EVICTION CONFIGURATION ────────────────────────
+    # How long to wait before removing service if no heartbeat
+    eviction-interval-timer-in-ms: 60000
+    expect-client-heartbeat-interval-in-seconds: 30
+
+    # ─── CLIENT REGISTRY RESPONSE CACHE ────────────────
+    # How long to cache service list
+    response-cache-update-interval-ms: 30000
+
+  # ─── EUREKA INSTANCE (for the server itself) ────────
+  instance:
+    hostname: localhost
+    prefer-ip-address: false
+
+  # ─── EUREKA CLIENT (Eureka server is also a client) ─
+  client:
+    # Don't register with any other Eureka server
+    register-with-eureka: false
+    fetch-registry: false
+    service-url:
+      default-zone: http://localhost:8761/eureka/
+
+# ─── LOGGING ────────────────────────────────────────────
+logging:
+  level:
+    com.netflix.eureka: WARN
+    com.netflix.discovery: WARN
+    root: INFO

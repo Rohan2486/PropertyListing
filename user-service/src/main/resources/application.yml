@@ -1,0 +1,66 @@
+# ╔══════════════════════════════════════════════════╗
+# ║    USER SERVICE CONFIGURATION                    ║
+# ╚══════════════════════════════════════════════════╝
+
+server:
+  port: 8082
+
+spring:
+  application:
+    name: user-service
+
+  datasource:
+    # H2 In-Memory Database (separate from Property Service!)
+    url: jdbc:h2:mem:userdb
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+    # PostgreSQL (production)
+    # url: jdbc:postgresql://localhost:5432/userdb
+    # driver-class-name: org.postgresql.Driver
+    # username: postgres
+    # password: postgres
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+# ─── EUREKA CLIENT CONFIGURATION ──────────────────────
+# Register this service with Eureka Discovery Server
+eureka:
+  client:
+    service-url:
+      default-zone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    hostname: localhost
+    prefer-ip-address: false
+    lease-renewal-interval-in-seconds: 30
+
+# ─── LOGGING ─────────────────────────────────────────────
+logging:
+  level:
+    com.propertyplatform: DEBUG
+    org.springframework.web: INFO
+    org.springframework.security: DEBUG
+
+# ─── SPRINGDOC (SWAGGER/OPENAPI) ────────────────────
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+  show-actuator: true

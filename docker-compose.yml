@@ -1,0 +1,177 @@
+# ╔══════════════════════════════════════════════════════════╗
+# ║          DOCKER COMPOSE — Run Everything Together       ║
+# ╠══════════════════════════════════════════════════════════╣
+# ║  Starts all microservices + databases with ONE command: ║
+# ║                                                         ║
+# ║    docker-compose up --build                            ║
+# ║                                                         ║
+# ║  This creates:                                          ║
+# ║  ┌─────────────────┬──────┬──────────────────────────┐ ║
+# ║  │ Service         │ Port │ Description               │ ║
+# ║  ├─────────────────┼──────┼──────────────────────────┤ ║
+# ║  │ api-gateway     │ 8080 │ Routes all requests       │ ║
+# ║  │ property-service│ 8081 │ Property CRUD             │ ║
+# ║  │ user-service    │ 8082 │ Auth + Favorites          │ ║
+# ║  │ property-db     │ 5432 │ PostgreSQL for properties │ ║
+# ║  │ user-db         │ 5433 │ PostgreSQL for users      │ ║
+# ║  │ frontend        │ 3000 │ Web UI                    │ ║
+# ║  └─────────────────┴──────┴──────────────────────────┘ ║
+# ╚══════════════════════════════════════════════════════════╝
+
+version: '3.8'
+
+services:
+
+  eureka-server:
+    build:
+      context: .
+      dockerfile: eureka-server/Dockerfile
+    container_name: eureka-server
+    ports:
+      - "8761:8761"
+    networks:
+      - platform-network
+
+  # ─── DATABASE: Property Service ──────────────────────
+  property-db:
+    image: postgres:16-alpine
+    container_name: property-db
+    environment:
+      POSTGRES_DB: propertydb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - property-data:/var/lib/postgresql/data
+    networks:
+      - platform-network
+
+  # ─── DATABASE: User Service ─────────────────────────
+  # SEPARATE database! Each microservice owns its data.
+  user-db:
+    image: postgres:16-alpine
+    container_name: user-db
+    environment:
+      POSTGRES_DB: userdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"   # Note: different external port!
+    volumes:
+      - user-data:/var/lib/postgresql/data
+    networks:
+      - platform-network
+
+  # ─── PROPERTY SERVICE (Port 8081) ───────────────────
+  property-service:
+    build:
+      context: .
+      dockerfile: property-service/Dockerfile
+    container_name: property-service
+    ports:
+      - "8081:8081"
+    environment:
+      # Override application.yml to use PostgreSQL in Docker
+      SPRING_DATASOURCE_URL: jdbc:postgresql://property-db:5432/propertydb
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+    depends_on:
+      - eureka-server
+      - property-db
+    networks:
+      - platform-network
+
+  # ─── USER SERVICE (Port 8082) ───────────────────────
+  user-service:
+    build:
+      context: .
+      dockerfile: user-service/Dockerfile
+    container_name: user-service
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://user-db:5432/userdb
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+    depends_on:
+      - eureka-server
+      - user-db
+    networks:
+      - platform-network
+
+  # ─── API GATEWAY (Port 8080) ────────────────────────
+  notification-service:
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
+    container_name: notification-service
+    ports:
+      - "8083:8083"
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+    depends_on:
+      - eureka-server
+      - user-service
+    networks:
+      - platform-network
+
+  review-service:
+    build:
+      context: .
+      dockerfile: review-service/Dockerfile
+    container_name: review-service
+    ports:
+      - "8084:8084"
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+    depends_on:
+      - eureka-server
+      - property-service
+    networks:
+      - platform-network
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+    depends_on:
+      - eureka-server
+      - property-service
+      - user-service
+      - notification-service
+      - review-service
+    networks:
+      - platform-network
+
+  # ─── FRONTEND (Port 3000) ──────────────────────────
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - api-gateway
+    networks:
+      - platform-network
+
+# ─── VOLUMES: Persist database data across restarts ──
+volumes:
+  property-data:
+  user-data:
+
+# ─── NETWORK: All services communicate on this network
+networks:
+  platform-network:
+    driver: bridge

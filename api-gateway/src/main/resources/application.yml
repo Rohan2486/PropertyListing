@@ -1,0 +1,166 @@
+# ╔══════════════════════════════════════════════════╗
+# ║    API GATEWAY CONFIGURATION                     ║
+# ╠══════════════════════════════════════════════════╣
+# ║  Single entry point for all client requests.     ║
+# ║  Routes requests to microservices via Eureka.    ║
+# ╚══════════════════════════════════════════════════╝
+
+server:
+  port: 8080  # The only port the frontend needs to know!
+
+spring:
+  application:
+    name: api-gateway
+
+  cloud:
+    gateway:
+      # ─── ROUTE DEFINITIONS ─────────────────────────
+      # Using service names instead of hardcoded URLs
+      # Eureka will resolve: "property-service" → "http://localhost:8081"
+      routes:
+
+        # ── ROUTE 1: Property Service ────────────────
+        # Requests to /api/properties/** → property-service (port 8081)
+        - id: property-service
+          uri: lb://property-service
+          predicates:
+            - Path=/api/properties/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: property-service
+                fallbackUri: forward:/fallback/property-service
+                statusCodes:
+                  - 500
+                  - 503
+            - RewritePath=/api/properties(?<segment>/?.*), /api/properties$\{segment\}
+
+        # ── ROUTE 2: Auth Service (Login/Register) ───
+        # Requests to /api/auth/** → user-service (port 8082)
+        - id: auth-service
+          uri: lb://user-service
+          predicates:
+            - Path=/api/auth/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: auth-service
+                fallbackUri: forward:/fallback/user-service
+                statusCodes:
+                  - 500
+                  - 503
+            - RewritePath=/api/auth(?<segment>/?.*), /api/auth$\{segment\}
+
+        # ── ROUTE 3: User Service ────────────────────
+        # Requests to /api/users/** → user-service (port 8082)
+        - id: user-service
+          uri: lb://user-service
+          predicates:
+            - Path=/api/users/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: user-service
+                fallbackUri: forward:/fallback/user-service
+                statusCodes:
+                  - 500
+                  - 503
+            - RewritePath=/api/users(?<segment>/?.*), /api/users$\{segment\}
+
+        # ── ROUTE 4: Favorites Service ───────────────
+        # Requests to /api/favorites/** → user-service (port 8082)
+        - id: favorites-service
+          uri: lb://user-service
+          predicates:
+            - Path=/api/favorites/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: favorites-service
+                fallbackUri: forward:/fallback/user-service
+                statusCodes:
+                  - 500
+                  - 503
+            - RewritePath=/api/favorites(?<segment>/?.*), /api/favorites$\{segment\}
+
+        # ── ROUTE 5: Review Service ──────────────────
+        # Requests to /api/reviews/** → review-service (port 8084)
+        - id: review-service
+          uri: lb://review-service
+          predicates:
+            - Path=/api/reviews/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: review-service
+                fallbackUri: forward:/fallback/review-service
+                statusCodes:
+                  - 500
+                  - 503
+            - RewritePath=/api/reviews(?<segment>/?.*), /api/reviews$\{segment\}
+
+        # ── ROUTE 6: Notification Service ────────────
+        # Requests to /api/notifications/** → notification-service (port 8083)
+        - id: notification-service
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/notifications/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: notification-service
+                fallbackUri: forward:/fallback/notification-service
+                statusCodes:
+                  - 500
+                  - 503
+            - RewritePath=/api/notifications(?<segment>/?.*), /api/notifications$\{segment\}
+
+      # ─── LOAD BALANCER SETTINGS ────────────────────
+      # "lb://" uses Eureka to find services
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+
+      # ─── CORS CONFIGURATION ────────────────────────
+      # Allow the Angular/frontend app to call the gateway
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+
+# ─── EUREKA CLIENT CONFIGURATION ──────────────────────
+# Register this gateway with Eureka
+eureka:
+  client:
+    service-url:
+      default-zone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 30
+
+# ─── LOGGING ──────────────────────────────────────────
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    reactor.netty: INFO
+    com.propertyplatform.gateway: DEBUG
+
+# ─── SPRINGDOC (SWAGGER/OPENAPI) ──────────────────
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+  show-actuator: true
